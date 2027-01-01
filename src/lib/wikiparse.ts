@@ -37,3 +37,17 @@ export function wikiTitle(p: WikiPage, country?: string): Title | undefined {
     director: /r[ée]alisée?s? par ((?:[A-ZÉÈÀÔÎ][\p{L}.'’-]*)(?: (?:et |de |von |del |di |du |la |le )?[A-ZÉÈÀÔÎ][\p{L}.'’-]*){0,5})/u.exec(x)?.[1] ?? /^film (?:de |d['’])((?:[A-ZÉ][\p{L}.'’-]*)(?: (?:et |de |von |del )?[A-ZÉ][\p{L}.'’-]*){0,5})/u.exec(d)?.[1],
   };
 }
+/** Résumé français d'un titre connu ailleurs, pris dans une page de résultats ; rien si aucun article ne correspond clairement. */
+export function frenchText(pages: WikiPage[], names: string[], year: number | undefined, norm: (s: string) => string): { overview: string; title?: string } | undefined {
+  const known = names.filter(Boolean).map(norm), named = (p: WikiPage) => norm(p.title.replace(/\s*\([^)]*\)$/, ''));
+  // Le titre exact d'abord, puis l'article de la série entière ; jamais celui d'une suite.
+  for (const p of [...pages].sort((a, b) => +known.includes(named(b)) - +known.includes(named(a)))) {
+    const x = lead(p), d = p.description ?? x.slice(0, 200), name = named(p);
+    if (!/manga|anim|série|light novel|film|feuilleton|drama/i.test(d) || /^(liste|personnage|épisode|saison)/i.test(d) || /^(Liste|Saison|Personnages)/.test(p.title)) continue;
+    const whole = known.some(k => name.length > 4 && k.startsWith(`${name} `)), sequel = known.some(k => name.startsWith(`${k} `));
+    if (!known.includes(name) && (sequel || !(whole || known.some(k => k.length > 3 && norm(x.slice(0, 260)).includes(k))))) continue;
+    const w = wikiTitle(p);
+    if (w && year && w.year && Math.abs(w.year - year) > 1) continue;
+    if (x.length > 80) return { overview: x, title: w?.kind === 'serie' ? w.title : undefined };
+  }
+}

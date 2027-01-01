@@ -12,6 +12,8 @@ function file<T>(name: string, none: T): Promise<T> {
 }
 export const films = () => file<{ titles: Title[] }>('films', { titles: [] }).then(x => x.titles);
 export const series = () => file<{ titles: Title[] }>('series', { titles: [] }).then(x => x.titles);
+/** Résumés français déjà trouvés pour les titres les plus demandés. */
+export const summary = (id: string) => file<Record<string, { o: string; t?: string }>>('resumes', {}).then(x => x[id]);
 export type RankKind = 'anime' | 'film' | 'serie';
 export interface Rankings { days: ({ d: string } & Record<RankKind, string[]>)[]; titles: Record<string, Title> }
 export const rankings = () => file<Rankings>('rankings', { days: [], titles: {} });

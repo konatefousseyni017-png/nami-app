@@ -2,8 +2,8 @@
 import { get } from './net.mjs';
 const API = 'https://fr.wikipedia.org/w/api.php?action=query&format=json&formatversion=2&redirects=1&prop=description|extracts|pageimages&exintro=1&explaintext=1&exchars=420&exlimit=20&piprop=thumbnail&pithumbsize=400&pilicense=any';
 const wait = ms => new Promise(r => setTimeout(r, ms));
-export async function pages(query) {
-  const r = await get(`${API}&${query}`);
+export async function pages(query, chars = 420) {
+  const r = await get(`${API.replace('exchars=420', `exchars=${chars}`)}&${query}`);
   await wait(+(process.env.WIKI_WAIT ?? 1100));
   if (!r.ok) return;
   return ((await r.json()).query?.pages ?? []).sort((a, b) => (a.index ?? 0) - (b.index ?? 0));

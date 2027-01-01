@@ -53,5 +53,5 @@ Ajouter une source : un module dans `scripts/sources/`, puis son nom et son doma
 ## Organisation
 
 - `src/pages` écrans ; `src/player` lecteur ; `src/lib` données de l'appareil ; `src/components` éléments communs
-- `scripts/refresh.mjs` vidéos ; `series.mjs`, `films.mjs`, `rankings.mjs` fiches et classements
+- `scripts/refresh.mjs` vidéos ; `series.mjs`, `films.mjs`, `resumes.mjs`, `rankings.mjs` fiches, résumés et classements
 - `npm test` tests ; `npm run build` version publiée, dans `dist`

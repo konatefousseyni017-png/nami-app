@@ -7,9 +7,9 @@ import { ranked, type Rankings } from '../src/metadata/local';
 import { changes } from '../src/lib/news';
 import { withLocal } from '../src/lib/downloads';
 import { split } from '../src/pages/Library';
-import { wikiTitle } from '../src/lib/wikiparse';
+import { frenchText, wikiTitle } from '../src/lib/wikiparse';
 import { trusted } from '../src/streaming/providers';
-import { clock, dayKey, guessFile, hour, match, toVtt } from '../src/lib/text';
+import { clock, dayKey, guessFile, hour, match, norm, toVtt } from '../src/lib/text';
 import { empty, exportable, mergeShared, type Shared } from '../src/lib/store';
 import { recommend } from '../src/lib/recommend';
 import { autoHeight, lower, pickAuto, pickVariant, resumeAt, skipNow } from '../src/player/logic';
@@ -97,6 +97,11 @@ describe('Wikipédia', () => {
   const p = (title: string, description: string, extract = '') => wikiTitle({ pageid: 1, title, description, extract });
   it('lit un film', () => expect(p('Avengers (film)', 'film de Joss Whedon, sorti en 2012', "Avengers (Marvel's The Avengers), ou Les Avengers : Le film au Québec, est un film de super-héros américain coécrit et réalisé par Joss Whedon, sorti en 2012.")).toMatchObject({ kind: 'film', title: 'Avengers', original: "Marvel's The Avengers", year: 2012, country: 'US', director: 'Joss Whedon', genres: ['Super-héros'] }));
   it('lit une série et un film futur', () => { expect(p('Emily in Paris', 'série télévisée américaine')?.kind).toBe('serie'); expect(p('Dune, troisième partie', 'film américain de 2026')?.year).toBe(2026); });
+  it('résumé français : titre exact, puis série entière, jamais une suite', () => {
+    const w = (title: string, description = 'série manga') => ({ pageid: 1, title, description, extract: `${title} est un manga. `.repeat(8) }), ask = (l: string[], ...n: string[]) => frenchText(l.map(x => w(x)), n, undefined, norm)?.overview.slice(0, 22);
+    expect(ask(['Bleach: Thousand-Year Blood War', 'Bleach (manga)'], 'Bleach')).toMatch(/^Bleach \(manga\)/); expect(ask(['Bleach: Thousand-Year Blood War'], 'Bleach')).toBeUndefined();
+    expect(ask(['Code Geass'], 'Code Geass : Lelouch of the Rebellion')).toMatch(/^Code Geass/); expect(ask(['Naruto'], 'One Piece')).toBeUndefined();
+  });
   it.each([['Liste de films sénégalais', 'page de liste de Wikimédia'], ['Harry Potter', 'série littéraire de fantasy'], ['Fast and Furious', 'série de films'], ['Filmographie de Clint Eastwood', 'filmographie'], ['Film de super-héros', 'genre cinématographique'], ['Tom Cruise', 'acteur américain']])('écarte %s', (a, b) => expect(p(a, b)).toBeUndefined());
 });
 describe('calendrier et classement', () => {

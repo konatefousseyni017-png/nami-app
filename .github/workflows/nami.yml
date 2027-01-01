@@ -16,6 +16,7 @@ jobs:
     environment: { name: github-pages, url: '${{ steps.pages.outputs.page_url }}' }
     steps:
       - uses: actions/checkout@v4
+        with: { ref: main } # une exécution mise en attente publie quand même le dernier catalogue
       - uses: actions/setup-node@v4
         with: { node-version: 22, cache: npm }
       - run: npm ci
@@ -24,12 +25,12 @@ jobs:
       - name: Vérifier les vidéos et mettre les fiches à jour
         if: github.event_name != 'push' && inputs.robots != 'non'
         continue-on-error: true
-        timeout-minutes: 30
+        timeout-minutes: 32
         env: { ONF_MAX: '500', FILMS_MAX: "${{ inputs.films || '60' }}", FILMS_MINUTES: '15' }
         run: |
           timeout 25m node scripts/refresh.mjs & a=$!
           timeout 25m node scripts/series.mjs & b=$!
-          (timeout 6m node scripts/rankings.mjs; timeout 18m node scripts/films.mjs) & c=$!
+          (timeout 4m node scripts/rankings.mjs; timeout 8m node scripts/resumes.mjs; timeout 18m node scripts/films.mjs) & c=$!
           for p in $a $b $c; do wait $p || echo "::warning::Un robot s'est arrêté, son catalogue précédent reste en ligne."; done
       - name: Enregistrer le catalogue
         if: github.event_name != 'push' && inputs.robots != 'non'

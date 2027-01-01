@@ -161,7 +161,7 @@ async function inFrench(d: Details): Promise<Details> {
     const fr = await tmdb.frenchOverview(d.original ?? d.title, d.year);
     if (fr) return { ...d, overview: fr.overview, overviewLang: 'fr', backdrop: d.backdrop ?? fr.backdrop };
   }
-  const fr = await wiki.french(names, d.kind === 'serie' ? d.year : undefined, d.kind === 'anime' ? 'manga anime' : 'série télévisée').catch(() => undefined);
+  const kept = await local.summary(d.id), fr = kept ? { overview: kept.o, title: kept.t } : await wiki.french(names, d.kind === 'serie' ? d.year : undefined, d.kind === 'anime' ? 'manga anime' : 'série télévisée').catch(() => undefined);
   return fr ? { ...d, overview: fr.overview, overviewLang: 'fr', title: d.kind === 'serie' && fr.title ? fr.title : d.title } : d;
 }
 export async function similar(d: Title & { similar?: Title[] }): Promise<Title[]> {

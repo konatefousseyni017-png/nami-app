@@ -1,6 +1,6 @@
 import { getJSON } from '../lib/http';
 import { norm } from '../lib/text';
-import { wikiTitle, type WikiPage } from '../lib/wikiparse';
+import { frenchText, wikiTitle, type WikiPage } from '../lib/wikiparse';
 import type { Details, Title } from '../types';
 
 /** Fiches de films en français, sans clé (Wikipédia, CC BY-SA). */
@@ -28,13 +28,5 @@ export async function details(id: string): Promise<Details> {
 }
 /** Résumé français d'un titre connu ailleurs ; rien si l'article ne correspond pas clairement. */
 export async function french(names: string[], year: number | undefined, hint: string): Promise<{ overview: string; title?: string } | undefined> {
-  const known = names.filter(Boolean).map(norm);
-  for (const p of await pages(`generator=search&gsrlimit=6&gsrsearch=${encodeURIComponent(`${names[0]} ${hint}`)}`, 'exchars=900&pithumbsize=100').catch(() => [])) {
-    const d = p.description ?? '', x = (p.extract ?? '').replace(/\s+/g, ' ').trim(), name = norm(p.title.replace(/\s*\([^)]*\)$/, ''));
-    if (!/manga|anim|série|light novel|film|feuilleton|drama/i.test(d) || /^(liste|personnage|épisode|saison)/i.test(d) || /^(Liste|Saison|Personnages)/.test(p.title)) continue;
-    if (!known.includes(name) && !known.some(k => k.length > 3 && norm(x.slice(0, 260)).includes(k))) continue;
-    const w = wikiTitle(p);
-    if (w && year && w.year && Math.abs(w.year - year) > 1) continue;
-    if (x.length > 80) return { overview: x, title: w?.kind === 'serie' ? w.title : undefined };
-  }
+  return frenchText(await pages(`generator=search&gsrlimit=6&gsrsearch=${encodeURIComponent(`${names[0]} ${hint}`)}`, 'exchars=900&pithumbsize=100').catch(() => []), names, year, norm);
 }
