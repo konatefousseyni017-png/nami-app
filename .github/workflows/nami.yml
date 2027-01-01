@@ -10,7 +10,7 @@ concurrency: { group: nami, cancel-in-progress: false }
 jobs:
   publier:
     runs-on: ubuntu-latest
-    timeout-minutes: 60
+    timeout-minutes: 50
     environment: { name: github-pages, url: '${{ steps.pages.outputs.page_url }}' }
     steps:
       - uses: actions/checkout@v4
@@ -22,12 +22,12 @@ jobs:
       - name: Vérifier les vidéos et mettre les fiches à jour
         if: github.event_name != 'push'
         continue-on-error: true
-        timeout-minutes: 45
-        env: { ONF_MAX: '500', FILMS_MAX: "${{ inputs.films || '60' }}" }
+        timeout-minutes: 30
+        env: { ONF_MAX: '500', FILMS_MAX: "${{ inputs.films || '60' }}", FILMS_MINUTES: '15' }
         run: |
-          node scripts/refresh.mjs & a=$!
-          node scripts/series.mjs & b=$!
-          (node scripts/rankings.mjs; node scripts/films.mjs) & c=$!
+          timeout 25m node scripts/refresh.mjs & a=$!
+          timeout 25m node scripts/series.mjs & b=$!
+          (timeout 6m node scripts/rankings.mjs; timeout 18m node scripts/films.mjs) & c=$!
           for p in $a $b $c; do wait $p || echo "::warning::Un robot s'est arrêté, son catalogue précédent reste en ligne."; done
       - name: Enregistrer le catalogue
         if: github.event_name != 'push'

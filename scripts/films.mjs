@@ -17,14 +17,17 @@ for (let y = year + 1; y >= 1970; y--) {
 }
 
 const due = lists.filter(l => cache.lists[l.q]?.at !== today).sort((a, b) => (cache.lists[a.q]?.at ?? '').localeCompare(cache.lists[b.q]?.at ?? '')).slice(0, +(process.env.FILMS_MAX ?? 60));
-let failed = 0;
+// Wikipédia limite le débit : passé ce délai, on publie ce qui est lu et la prochaine nuit continue.
+const end = Date.now() + +(process.env.FILMS_MINUTES ?? 15) * 6e4, half = Date.now() + (end - Date.now()) * 0.6;
+let failed = 0, done = 0;
 for (const l of due) {
+  if (Date.now() > half) break;
   const p = await pages(`generator=search&gsrlimit=20&gsrsort=incoming_links_desc&gsrsearch=${encodeURIComponent(l.q)}`);
   if (!p) { if (++failed > 5) break; continue; }
   const t = p.map(x => wikiTitle(x, l.country)).filter(x => x?.kind === 'film' && x.year);
   if (t.length || !cache.lists[l.q]) cache.lists[l.q] = { at: today, t };
   else cache.lists[l.q].at = today;
-  if (due.indexOf(l) % 10 === 9) save(CACHE, cache);
+  if (++done % 10 === 0) save(CACHE, cache);
 }
 const names = new Set(lists.map(l => l.q)), all = new Map(), first = new Map();
 for (const [q, l] of Object.entries(cache.lists)) { if (!names.has(q)) { delete cache.lists[q]; continue; } l.t.forEach((t, i) => { all.set(t.id, t); first.set(t.id, Math.min(i, first.get(t.id) ?? 99)); }); }
@@ -32,7 +35,7 @@ for (const [q, l] of Object.entries(cache.lists)) { if (!names.has(q)) { delete 
 cache.views ??= {};
 const ids = [...all.keys()].sort((a, b) => (cache.views[a]?.at ?? '').localeCompare(cache.views[b]?.at ?? '')).filter(i => cache.views[i]?.at !== today);
 let missed = 0;
-for (let i = 0; i < ids.length && missed < 4; i += 50) {
+for (let i = 0; i < ids.length && missed < 4 && Date.now() < end; i += 50) {
   const v = await views(ids.slice(i, i + 50).map(x => x.slice(5)));
   if (!v) { missed++; continue; }
   for (const [id, n] of v) cache.views[`wiki-${id}`] = { at: today, n };
@@ -43,4 +46,4 @@ for (const [id, t] of all) { const n = cache.views[id]?.n; all.set(id, { ...t, p
 save(CACHE, cache);
 const titles = [...all.values()].sort((a, b) => b.popularity - a.popularity);
 if (titles.length) save(OUT, { generatedAt: new Date().toISOString(), titles });
-console.log(`${titles.length} films (${Object.keys(cache.lists).length} listes sur ${lists.length}, ${due.length} refaites, ${failed} échec ; ${Object.keys(cache.views).length} popularités).`);
+console.log(`${titles.length} films (${Object.keys(cache.lists).length} listes sur ${lists.length}, ${done} refaites sur ${due.length} prévues, ${failed} échec ; ${Object.keys(cache.views).length} popularités).`);
