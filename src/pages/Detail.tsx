@@ -4,7 +4,7 @@ import { Icon } from '../components/Icon';
 import { Modal } from '../components/Modal';
 import { Art, Badge, Chips, Grid, Head, Problem, Rail, Section, toast } from '../components/ui';
 import { family } from '../metadata/anime';
-import { details, episodes, similar } from '../metadata/catalog';
+import { details, episodes, inFrench, similar } from '../metadata/catalog';
 import { download, downloadable, downloadId, importVideo, useJobs, useVideos, withLocal } from '../lib/downloads';
 import { useAsync } from '../lib/hooks';
 import { active, choose, epKey, removeHistory, setSettings, toggle, toggleSeen, useStore, type ListName } from '../lib/store';
@@ -18,7 +18,8 @@ export function Detail() {
   if (!r.data) return <><div className="cover skel" /><Head title="" /></>;
   return <Sheet key={r.data.id} d={r.data} />;
 }
-function Sheet({ d }: { d: Details }) {
+function Sheet({ d: first }: { d: Details }) {
+  const fr = useAsync(() => inFrench(first), [first]), d = fr.data ?? first, wait = fr.loading && first.overviewLang === 'en';
   const [all, setAll] = useState(false), videos = useVideos(), id = d.freeTitle?.id ?? d.id, f = useMemo(() => withLocal(d.freeTitle, id, videos ?? []), [d, id, videos]);
   const more = useAsync(() => similar(d), [d.id]), kin = useAsync(() => d.id.startsWith('mal-') ? family(d.id) : Promise.resolve([]), [d.id]);
   const started = useStore(s => active(s.progress).some(p => p.t.id === id)), q = f?.seasons.flatMap(s => s.episodes.flatMap(e => e.sources.flatMap(x => x.provider === 'local' ? [] : x.variants?.map(v => v.height) ?? []))) ?? [];
@@ -36,7 +37,7 @@ function Sheet({ d }: { d: Details }) {
     {f ? <PlayButton f={f} /> : <div className="off" role="note"><b>Indisponible en streaming</b><p>Aucune source autorisée ne permet de lire ce titre dans NAMI. Ajoute-le à tes alertes, ou regarde ici ton propre fichier vidéo.</p></div>}
     <Actions d={d} />
     <div className="text">
-      {d.overview ? <><p className={all ? '' : 'clamp'} lang={d.overviewLang}>{d.overview}</p>{d.overview.length > 230 && <button className="link" onClick={() => setAll(!all)}>{all ? 'Réduire' : 'Lire la suite'}</button>}
+      {wait ? <div className="lines" role="status" aria-label="Chargement du résumé"><span className="skel line" /><span className="skel line" /><span className="skel line" /></div> : d.overview ? <><p className={all ? '' : 'clamp'} lang={d.overviewLang}>{d.overview}</p>{d.overview.length > 230 && <button className="link" onClick={() => setAll(!all)}>{all ? 'Réduire' : 'Lire la suite'}</button>}
         {d.overviewLang === 'en' && <p className="fine">Aucun résumé français trouvé : voici la version anglaise.</p>}</> : <p className="fine">Aucun résumé disponible.</p>}
       <div className="cloud">{d.genres.map(g => <Link key={g} to={`/categories/${encodeURIComponent(g)}`}>{g}</Link>)}</div>
       <dl>{info.filter(x => x[1]).map(([a, b]) => <div key={a}><dt>{a}</dt><dd>{b}</dd></div>)}</dl>

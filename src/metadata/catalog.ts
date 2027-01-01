@@ -144,8 +144,8 @@ export async function details(id: string): Promise<Details> {
     return { ...t, freeTitle: t };
   }
   let d: Details;
-  if (id.startsWith('mal-')) d = await inFrench(await anime.details(id));
-  else if (id.startsWith('tvm-')) d = await inFrench(await tvmaze.details(id));
+  if (id.startsWith('mal-')) d = await anime.details(id);
+  else if (id.startsWith('tvm-')) d = await tvmaze.details(id);
   else if (id.startsWith('wiki-')) { d = await wiki.details(id); const s = [...await local.films(), ...Object.values((await local.rankings()).titles)].find(t => t.id === id); d = { ...d, genres: d.genres.length ? d.genres : s?.genres ?? [], country: d.country ?? s?.country }; }
   else if (id.startsWith('tmdb-')) {
     if (!tmdb.hasTmdb()) throw new Error('Cette fiche vient de TMDB : ajoute ta clé gratuite dans Profil pour l’ouvrir.');
@@ -154,8 +154,9 @@ export async function details(id: string): Promise<Details> {
   const f = findFree(free, d);
   return f ? { ...d, free: 'app', langs: f.langs, quality: f.quality, freeTitle: f } : d;
 }
-/** Résumé français : TMDB avec une clé, sinon Wikipédia. Le texte anglais reste si rien ne correspond. */
-async function inFrench(d: Details): Promise<Details> {
+/** Résumé français : TMDB avec une clé, sinon Wikipédia. Le texte anglais reste si rien ne correspond. Appelé après l'ouverture de la fiche, pour ne jamais la retarder. */
+export async function inFrench(d: Details): Promise<Details> {
+  if (!/^(mal|tvm)-/.test(d.id) || d.overviewLang === 'fr') return d;
   const names = [d.title, d.original ?? '', ...(d.aliases ?? [])];
   if (d.kind === 'anime' && tmdb.hasTmdb()) {
     const fr = await tmdb.frenchOverview(d.original ?? d.title, d.year);
