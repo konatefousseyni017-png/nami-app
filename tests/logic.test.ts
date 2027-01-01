@@ -1,15 +1,21 @@
 import { describe, expect, it } from 'vitest';
-import { dedupe } from '../src/api/catalog';
-import { findFree, nextEpisode, orderSources, searchFree } from '../src/api/free';
-import { withBackup } from '../src/api/anime';
-import { seasonOf } from '../src/api/anilist';
-import { clock, match } from '../src/lib/text';
+import { accepts, dedupe, parse } from '../src/metadata/catalog';
+import { findFree, markFree, nextEpisode, orderSources, prevEpisode, searchFree } from '../src/streaming/free';
+import { withBackup } from '../src/metadata/anime';
+import { seasonOf } from '../src/metadata/anilist';
+import { ranked, type Rankings } from '../src/metadata/local';
+import { changes } from '../src/lib/news';
+import { withLocal } from '../src/lib/downloads';
+import { split } from '../src/pages/Library';
+import { wikiTitle } from '../src/lib/wikiparse';
+import { trusted } from '../src/streaming/providers';
+import { clock, dayKey, guessFile, hour, match, toVtt } from '../src/lib/text';
 import { empty, exportable, mergeShared, type Shared } from '../src/lib/store';
 import { recommend } from '../src/lib/recommend';
-import { lower, pickVariant, resumeAt } from '../src/player/logic';
+import { autoHeight, lower, pickVariant, resumeAt, skipNow } from '../src/player/logic';
 import type { FreeTitle, Lang, Source, Title } from '../src/types';
 // @ts-expect-error module du robot, sans types
-import { epInfo, decode } from '../scripts/lib.mjs';
+import { decode } from '../scripts/lib.mjs';
 
 const src = (id: string, lang: Lang) => ({ id, lang } as Source);
 const free = (o: Partial<FreeTitle>): FreeTitle => ({ id: 'nami-x', kind: 'serie', title: 'X', genres: [], seasons: [], ...o });
@@ -40,6 +46,7 @@ describe('sources', () => {
     expect(nextEpisode(f, 1, 1)).toEqual({ s: 1, e: 2 });
     expect(nextEpisode(f, 1, 2)).toEqual({ s: 2, e: 1 });
     expect(nextEpisode(f, 2, 1)).toBeUndefined();
+    expect(prevEpisode(f, 2, 1)).toEqual({ s: 1, e: 2 }); expect(prevEpisode(f, 1, 1)).toBeUndefined();
   });
   it('rapproche une fiche seulement si nom, année et format concordent', () => {
     const all = [free({ kind: 'anime', title: 'Lady Oscar', aliases: ['Versailles no Bara'], year: 1979 })];
@@ -48,7 +55,7 @@ describe('sources', () => {
     expect(findFree(all, t({ original: 'Versailles no Bara', year: 1979, kind: 'film' }))).toBeUndefined();
     expect(findFree(all, t({ original: 'Versailles no Bara' }))).toBeUndefined();
   });
-  it('le relais répond quand Jikan tombe', async () => {
+  it('le relais répond quand AniList tombe', async () => {
     Object.defineProperty(globalThis, 'navigator', { value: { onLine: true }, configurable: true });
     expect(await withBackup(() => Promise.reject(new Error()), () => Promise.resolve('ok'))).toBe('ok');
   });
@@ -72,21 +79,47 @@ describe('données', () => {
   });
   it('recommande selon les goûts, sans répéter le déjà-vu', () => {
     const seen = t({ id: '1', genres: ['Horreur'] });
-    const r = recommend({ fav: { 1: { t: seen, at: Date.now() } }, later: {}, progress: {} }, [seen, t({ id: '2', kind: 'film', genres: ['Comédie'] }), t({ id: '3', genres: ['Horreur'] })]);
+    const r = recommend({ fav: { 1: { t: seen, at: Date.now() } }, list: {}, later: {}, progress: {} }, [seen, t({ id: '2', kind: 'film', genres: ['Comédie'] }), t({ id: '3', genres: ['Horreur'] })]);
     expect(r.map(x => x.id)).toEqual(['3']);
   });
   it('le gratuit gagne sur son doublon', () => { expect(dedupe([t({ id: 'mal-1', year: 2000 }), t({ id: 'nami-1', year: 2000, free: 'app' })]).map(x => x.id)).toEqual(['nami-1']); });
   it('saison de diffusion', () => { expect(seasonOf(new Date(2027, 0, 5))).toEqual({ year: 2027, season: 'WINTER' }); expect(seasonOf(new Date(2026, 11, 5), 1)).toEqual({ year: 2027, season: 'WINTER' }); });
 });
-describe('robot : titres d’épisodes', () => {
-  it.each([
-    ['CODE LYOKO - EP01 - Teddy Gozilla', 1, 1, 'Teddy Gozilla'],
-    ['Foot 2 Rue - S1 EP 2 : But surprise', 1, 2, 'But surprise'],
-    ['Mobile Suit Gundam SEED - Episode12 (w/subtitles)', 1, 12, ''],
-    ['Mobile Suit Gundam the Witch from Mercury #23 (w/subtitles)', 1, 23, ''],
-    ["Umamusume S1:E2 • Let Me Race | MULTI-SUB [#ItsAnime]", 1, 2, 'Let Me Race'],
-    ["Tomorrow's Joe | EP01 | English Sub", 1, 1, ''],
-  ])('%s', (x, s, n, name) => expect(epInfo(x)).toEqual({ s, n, title: name }));
-  it('ignore les compilations', () => expect(epInfo('Triple FOOT 2 RUE [S2 EP5-7] Triple Épisode')).toBeUndefined());
-  it('entités HTML', () => expect(decode('L&#x27;&eacute; &amp; &#39;')).toBe("L'&eacute; & '"));
+describe('recherche intelligente', () => {
+  it.each([['SNK', 16498], ['kny', 38000], ['Jujutsu Kaisen', 40748], ['attaque des titan', 16498], ['demon slayr', 38000], ['HxH', 11061], ['naruto shippuden', 1735]])('%s', (q, id) => expect(parse(q).known[0]).toBe(id));
+  it('reconnaît année, genre et thème', () => { expect(parse('spider-man 2002')).toMatchObject({ year: 2002, text: 'spider man' }); expect(parse('horreur').genre).toBe('Horreur'); expect(parse('films africains').theme).toBe('films-africains'); });
+  it('filtres : langue, qualité, note, année, rayon', () => {
+    const x = t({ kind: 'film', free: 'app', langs: ['VF'], quality: 720, year: 1995, rating: 7, country: 'KR' }), ok = (o: object) => accepts({ sort: 'notes', ...o }, x);
+    expect([ok({ lang: 'VF' }), ok({ lang: 'VOSTFR' }), ok({ quality: 1080 }), ok({ min: 7 }), ok({ min: 8 }), ok({ from: 1990, to: 1999 }), ok({ from: 2000 }), ok({ kind: 'drama' })]).toEqual([true, false, false, true, false, true, false, false]);
+  });
+});
+describe('Wikipédia', () => {
+  const p = (title: string, description: string, extract = '') => wikiTitle({ pageid: 1, title, description, extract });
+  it('lit un film', () => expect(p('Avengers (film)', 'film de Joss Whedon, sorti en 2012', "Avengers (Marvel's The Avengers), ou Les Avengers : Le film au Québec, est un film de super-héros américain coécrit et réalisé par Joss Whedon, sorti en 2012.")).toMatchObject({ kind: 'film', title: 'Avengers', original: "Marvel's The Avengers", year: 2012, country: 'US', director: 'Joss Whedon', genres: ['Super-héros'] }));
+  it('lit une série et un film futur', () => { expect(p('Emily in Paris', 'série télévisée américaine')?.kind).toBe('serie'); expect(p('Dune, troisième partie', 'film américain de 2026')?.year).toBe(2026); });
+  it.each([['Liste de films sénégalais', 'page de liste de Wikimédia'], ['Harry Potter', 'série littéraire de fantasy'], ['Fast and Furious', 'série de films'], ['Filmographie de Clint Eastwood', 'filmographie'], ['Film de super-héros', 'genre cinématographique'], ['Tom Cruise', 'acteur américain']])('écarte %s', (a, b) => expect(p(a, b)).toBeUndefined());
+});
+describe('calendrier et classement', () => {
+  it('heure de Montréal', () => { const x = Date.UTC(2027, 0, 5, 3, 30); expect(dayKey(x)).toBe('2027-01-04'); expect(hour(x)).toMatch(/22.*30/); });
+  it('additionne les relevés', () => {
+    const r = { days: [{ d: '1', anime: ['a', 'b'], film: [], serie: [] }, { d: '2', anime: ['b', 'c'], film: [], serie: [] }], titles: { a: t({ id: 'a' }), b: t({ id: 'b' }), c: t({ id: 'c' }) } } as Rankings;
+    expect(ranked(r, 'anime', 7)).toMatchObject({ days: 2, titles: [{ id: 'b' }, { id: 'a' }, { id: 'c' }] }); expect(ranked(r, 'anime', 1).titles.map(x => x.id)).toEqual(['b', 'c']);
+  });
+});
+describe('mes vidéos', () => {
+  it.each([['Demon Slayer S02E05 VOSTFR.mp4', 2, 5, 'VOSTFR'], ['Blue.Lock.-.15.VF.1080p.mp4', 1, 15, 'VF'], ['[Team] One Piece - 1071 [720p].mkv', 1, 1071, 'VO'], ['Kingdom saison 3 episode 12.mp4', 3, 12, 'VO'], ['Bleach ep07.mp4', 1, 7, 'VO']])('%s', (n, s, e, lang) => expect(guessFile(n)).toEqual({ s, e, lang }));
+  it('rend un épisode lisible', () => {
+    const f = withLocal(undefined, 'mal-1', [{ id: 'local-1', kind: 'import', title: 'x', size: 1, mime: '', addedAt: 0, titleId: 'mal-1', s: 1, e: 3, lang: 'VF', t: t({ id: 'mal-1' }) }])!;
+    expect(f.seasons[0].episodes[0]).toMatchObject({ n: 3, sources: [{ provider: 'local', lang: 'VF' }] }); expect(withLocal(undefined, 'mal-2', [])).toBeUndefined();
+  });
+  it('SRT vers WebVTT', () => expect(toVtt('1\r\n00:00:01,500 --> 00:00:02,000\r\nOui, oui')).toBe('WEBVTT\n\n1\n00:00:01.500 --> 00:00:02.000\nOui, oui'));
+});
+describe('sécurité, alertes, générique', () => {
+  const s = (o: object) => trusted({ id: '', lang: 'VF', licence: '', type: 'iframe', provider: 'onf', ...o } as Source);
+  it('refuse tout lecteur hors de son éditeur', () => { expect(s({ embed: 'https://www.onf.ca/film/x/embed/player/' })).toBe(true); expect(s({ embed: 'https://www.youtube.com/embed/x' })).toBe(false); expect(s({ embed: 'https://www.onf.ca.pirate.tv/x' })).toBe(false); expect(s({ provider: 'youtube', embed: 'https://www.onf.ca/' })).toBe(false); });
+  it('alertes', () => { expect(changes(undefined, { n: 4 }, false)).toEqual([]); expect(changes({ n: 3 }, { n: 4 }, false)).toEqual([['episode', 'Épisode 4 diffusé']]); expect(changes({ langs: ['VO'] }, { langs: ['VO', 'VF'] }, true)[0][0]).toBe('vf'); expect(changes({ season: 1, n: 12 }, { season: 2, n: 13 }, false)[0][0]).toBe('season'); expect(changes({ film: false }, { film: true }, true)[0][0]).toBe('film'); });
+  it('générique et qualité automatique', () => { const l = [{ type: 'op' as const, from: 60, to: 150 }]; expect(skipNow(l, 70)).toBeTruthy(); expect(skipNow(l, 149)).toBeUndefined(); expect(autoHeight()).toBe(720); expect(autoHeight({ effectiveType: '3g' })).toBe(360); expect(autoHeight({ downlink: 10 })).toBe(1080); });
+  it('bibliothèque : terminé ou en cours', () => { const e = (id: string, o: object) => ({ t: t({ id, episodes: 2 }), s: 1, e: 1, ep: '', pos: 9, dur: 10, at: 1, ...o }); const r = split({ a: e('a', { done: true }), b: e('b', { done: true }), c: e('b', { e: 2, done: true }) }); expect(r.going.map(x => x.id)).toEqual(['a']); expect(r.done.map(x => x.id)).toEqual(['b']); });
+  it('une fiche reliée garde son identifiant et pointe vers la vidéo', () => expect(markFree([free({ id: 'nami-1', kind: 'film', title: 'Nosferatu', year: 1922 })], [t({ id: 'wiki-9', kind: 'film', title: 'Nosferatu', year: 1922 })])[0]).toMatchObject({ id: 'wiki-9', free: 'app', freeId: 'nami-1' }));
+  it('robot : entités HTML', () => expect(decode('L&#x27;&eacute; &amp; &#39;')).toBe("L'&eacute; & '"));
 });

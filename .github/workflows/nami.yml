@@ -1,14 +1,16 @@
 name: NAMI
 on:
   push: { branches: [main] }
-  schedule: [{ cron: '23 7 * * *' }] # sources vérifiées chaque jour
+  schedule: [{ cron: '23 7 * * *' }] # 2 h 23 ou 3 h 23 à Montréal
   workflow_dispatch:
+    inputs:
+      films: { description: 'Nombre de listes de films à refaire (300 = toutes)', default: '60' }
 permissions: { contents: write, pages: write, id-token: write }
 concurrency: { group: nami, cancel-in-progress: false }
 jobs:
   publier:
     runs-on: ubuntu-latest
-    timeout-minutes: 40
+    timeout-minutes: 60
     environment: { name: github-pages, url: '${{ steps.pages.outputs.page_url }}' }
     steps:
       - uses: actions/checkout@v4
@@ -16,18 +18,24 @@ jobs:
         with: { node-version: 22, cache: npm }
       - run: npm ci
       - run: npm test
-      - name: Vérifier les sources
+      # Les quatre robots sont indépendants : la panne d'un service laisse son dernier catalogue valide en ligne.
+      - name: Vérifier les vidéos et mettre les fiches à jour
         if: github.event_name != 'push'
-        continue-on-error: true # en cas de panne, le dernier catalogue valide est publié
-        env: { YT_API_KEY: '${{ secrets.YT_API_KEY }}', ONF_MAX: '500' }
-        run: npm run sources
+        continue-on-error: true
+        timeout-minutes: 45
+        env: { ONF_MAX: '500', FILMS_MAX: "${{ inputs.films || '60' }}" }
+        run: |
+          node scripts/refresh.mjs & a=$!
+          node scripts/series.mjs & b=$!
+          (node scripts/rankings.mjs; node scripts/films.mjs) & c=$!
+          for p in $a $b $c; do wait $p || echo "::warning::Un robot s'est arrêté, son catalogue précédent reste en ligne."; done
       - name: Enregistrer le catalogue
         if: github.event_name != 'push'
         run: |
           git config user.name 'nami-robot'
           git config user.email 'nami-robot@users.noreply.github.com'
           git add public/data scripts/cache
-          git diff --cached --quiet || (git commit -m 'Sources du jour' && git push)
+          git diff --cached --quiet || (git commit -m 'Catalogue du jour' && git pull --rebase -X theirs && git push)
       - run: npm run build
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3

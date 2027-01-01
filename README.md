@@ -1,6 +1,13 @@
 # NAMI
 
-Application web installable (PWA) pour regarder gratuitement des animés, films et séries autorisés. React, TypeScript, sans serveur.
+Application web installable (PWA) pour suivre et regarder des animés, films, séries et dramas, en français. Gratuite, sans compte, sans publicité, sans serveur. React et TypeScript.
+
+NAMI sépare deux choses :
+
+- **les fiches** (affiches, résumés, épisodes, calendrier) couvrent des milliers de titres ;
+- **la lecture** n'existe que pour les vidéos libres ou diffusées gratuitement par leur éditeur, et pour tes propres fichiers.
+
+Une fiche sans vidéo affiche « Indisponible en streaming ». Aucun lien ne sort de l'application.
 
 ## Sur ordinateur
 
@@ -17,25 +24,34 @@ Ouvrir l'adresse affichée. L'adresse « Network » marche aussi sur un iPhone d
 
 1. Envoyer ce dossier dans un dépôt GitHub public, branche `main`.
 2. Dans **Settings › Pages**, choisir **Source : GitHub Actions**.
-3. Dans **Actions › NAMI**, lancer **Run workflow**. L'adresse du site s'affiche à la fin.
+3. Dans **Actions › NAMI**, lancer **Run workflow**. Mettre `300` la première fois pour remplir tout le catalogue de films.
 
-Le même automatisme vérifie les sources chaque jour et republie le catalogue.
+Le même automatisme tourne chaque nuit : il relit les vidéos, retire celles qui ont disparu et actualise les fiches et les classements.
 
-Facultatif : ajouter le secret `YT_API_KEY` (clé gratuite « YouTube Data API v3 ») dans **Settings › Secrets and variables › Actions** pour découvrir les nouveaux épisodes des chaînes officielles, dont Détective Conan en français.
+## Lecture (`src/streaming`, `scripts/sources`)
 
-## Sources
-
-| Source | Contenu | Vérification quotidienne |
+| Source | Contenu | Contrôle quotidien |
 |---|---|---|
-| Internet Archive | Films libres, téléchargeables | Lecture des premiers octets |
-| Chaînes YouTube officielles | Séries animées | Existence, intégration autorisée, nom de la chaîne |
-| ONF | Films gratuits, surtout en français | Présence d'une vidéo dans le lecteur public |
+| Internet Archive | Œuvres du domaine public ou Creative Commons, téléchargeables | Lecture des premiers octets de chaque fichier |
+| Office national du film du Canada | Films gratuits, surtout en français | Présence d'une vidéo dans le lecteur public |
+| Tes vidéos | Fichiers ajoutés sur l'appareil | Aucun envoi sur Internet |
 
-Ajouter un titre : `scripts/sources.config.json`, puis `npm run sources`. N'y mettre que des éditeurs identifiés ou des œuvres libres.
+Ajouter un titre : une ligne dans `scripts/sources.config.json`, puis `npm run sources`. Plusieurs identifiants dans une langue donnent plusieurs lecteurs, avec bascule automatique.
 
-Fiches : Jikan (relais automatique : AniList) et TMDB avec une clé personnelle saisie dans Profil.
+Ajouter une source : un module dans `scripts/sources/`, puis son nom et son domaine dans `src/streaming/providers.ts` et dans la règle de sécurité de `vite.config.ts`. Seules les sources qui détiennent les droits de diffusion sont acceptées.
+
+## Fiches (`src/metadata`)
+
+| Service | Contenu | Clé |
+|---|---|---|
+| AniList, relais Jikan | Animés, calendrier, tendances | Non |
+| TVmaze | Séries et dramas | Non |
+| Wikipédia en français | Films, résumés, popularité | Non |
+| AniSkip | Minutages des génériques | Non |
+| TMDB | Affiches et notes des films | Facultative, saisie dans Profil et gardée sur l'appareil |
 
 ## Organisation
 
-- `src/api` catalogues et sources ; `src/player` lecteurs ; `src/pages` écrans ; `src/lib` données locales
-- `scripts/refresh.mjs` robot des sources ; `tests` tests (`npm test`)
+- `src/pages` écrans ; `src/player` lecteur ; `src/lib` données de l'appareil ; `src/components` éléments communs
+- `scripts/refresh.mjs` vidéos ; `series.mjs`, `films.mjs`, `rankings.mjs` fiches et classements
+- `npm test` tests ; `npm run build` version publiée, dans `dist`

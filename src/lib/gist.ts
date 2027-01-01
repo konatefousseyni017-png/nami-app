@@ -1,4 +1,4 @@
-import { exportable, getState, importShared, setState, type Shared } from '../lib/store';
+import { exportable, getState, importShared, setState, type Shared } from './store';
 
 const FILE = 'nami-sync.json', API = 'https://api.github.com/gists';
 async function call(path: string, token: string, init: RequestInit = {}) {

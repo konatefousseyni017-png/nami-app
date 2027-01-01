@@ -1,2 +1,2 @@
-/// <reference types="vite/client" />
-interface ImportMetaEnv { readonly VITE_TMDB_KEY?: string }
+import 'react';
+declare module 'react' { interface VideoHTMLAttributes<T> { 'x-webkit-airplay'?: 'allow'; _?: T } }
