@@ -5,6 +5,8 @@ on:
   workflow_dispatch:
     inputs:
       films: { description: 'Nombre de listes de films à refaire (300 = toutes)', default: '60' }
+      essais: { description: 'tout = essayer de lire toute la sélection', default: '' }
+      robots: { description: 'non = publier sans relancer les robots', default: 'oui' }
 permissions: { contents: write, pages: write, id-token: write }
 concurrency: { group: nami, cancel-in-progress: false }
 jobs:
@@ -20,7 +22,7 @@ jobs:
       - run: npm test
       # Les quatre robots sont indépendants : la panne d'un service laisse son dernier catalogue valide en ligne.
       - name: Vérifier les vidéos et mettre les fiches à jour
-        if: github.event_name != 'push'
+        if: github.event_name != 'push' && inputs.robots != 'non'
         continue-on-error: true
         timeout-minutes: 30
         env: { ONF_MAX: '500', FILMS_MAX: "${{ inputs.films || '60' }}", FILMS_MINUTES: '15' }
@@ -30,7 +32,7 @@ jobs:
           (timeout 6m node scripts/rankings.mjs; timeout 18m node scripts/films.mjs) & c=$!
           for p in $a $b $c; do wait $p || echo "::warning::Un robot s'est arrêté, son catalogue précédent reste en ligne."; done
       - name: Enregistrer le catalogue
-        if: github.event_name != 'push'
+        if: github.event_name != 'push' && inputs.robots != 'non'
         run: |
           git config user.name 'nami-robot'
           git config user.email 'nami-robot@users.noreply.github.com'
@@ -39,7 +41,8 @@ jobs:
       - run: npm run build
       - name: Lire de vraies vidéos dans Chrome
         continue-on-error: true
-        timeout-minutes: 8
+        timeout-minutes: 12
+        env: { ESSAIS: '${{ inputs.essais }}' }
         run: |
           npx vite preview --host 127.0.0.1 --port 4173 & sleep 3
           node tests/lecture.mjs

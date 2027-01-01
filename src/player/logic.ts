@@ -10,6 +10,11 @@ export function autoHeight(net?: { downlink?: number; saveData?: boolean; effect
   if (net.saveData || /2g|3g/.test(net.effectiveType ?? '')) return 360;
   return (net.downlink ?? 5) >= 8 ? 1080 : (net.downlink ?? 5) >= 3 ? 720 : 480;
 }
+/** En automatique : si la qualité du dessous est bien plus faible que voulu, mieux vaut celle du dessus, jusqu'à 1080p. */
+export function pickAuto(list: Variant[], want: number): Variant {
+  const v = pickVariant(list, want), up = [...list].sort((a, b) => a.height - b.height).find(x => x.height > want && x.height <= 1080);
+  return want >= 480 && up && v.height < want * 0.65 ? up : v;
+}
 /** Après des coupures répétées, la qualité juste en dessous. */
 export const lower = (list: Variant[], now: Variant): Variant | undefined => [...list].sort((a, b) => b.height - a.height).find(v => v.height < now.height);
 /** On recule de 3 s à la reprise, et on repart du début si la fin était atteinte. */

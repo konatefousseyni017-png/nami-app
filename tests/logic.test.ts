@@ -12,7 +12,7 @@ import { trusted } from '../src/streaming/providers';
 import { clock, dayKey, guessFile, hour, match, toVtt } from '../src/lib/text';
 import { empty, exportable, mergeShared, type Shared } from '../src/lib/store';
 import { recommend } from '../src/lib/recommend';
-import { autoHeight, lower, pickVariant, resumeAt, skipNow } from '../src/player/logic';
+import { autoHeight, lower, pickAuto, pickVariant, resumeAt, skipNow } from '../src/player/logic';
 import type { FreeTitle, Lang, Source, Title } from '../src/types';
 // @ts-expect-error module du robot, sans types
 import { decode } from '../scripts/lib.mjs';
@@ -119,6 +119,7 @@ describe('sécurité, alertes, générique', () => {
   it('refuse tout lecteur hors de son éditeur', () => { expect(s({ embed: 'https://www.onf.ca/film/x/embed/player/' })).toBe(true); expect(s({ embed: 'https://www.youtube.com/embed/x' })).toBe(false); expect(s({ embed: 'https://www.onf.ca.pirate.tv/x' })).toBe(false); expect(s({ provider: 'youtube', embed: 'https://www.onf.ca/' })).toBe(false); });
   it('alertes', () => { expect(changes(undefined, { n: 4 }, false)).toEqual([]); expect(changes({ n: 3 }, { n: 4 }, false)).toEqual([['episode', 'Épisode 4 diffusé']]); expect(changes({ langs: ['VO'] }, { langs: ['VO', 'VF'] }, true)[0][0]).toBe('vf'); expect(changes({ season: 1, n: 12 }, { season: 2, n: 13 }, false)[0][0]).toBe('season'); expect(changes({ film: false }, { film: true }, true)[0][0]).toBe('film'); });
   it('générique et qualité automatique', () => { const l = [{ type: 'op' as const, from: 60, to: 150 }]; expect(skipNow(l, 70)).toBeTruthy(); expect(skipNow(l, 149)).toBeUndefined(); expect(autoHeight()).toBe(720); expect(autoHeight({ effectiveType: '3g' })).toBe(360); expect(autoHeight({ downlink: 10 })).toBe(1080); });
+  it('automatique : évite 240p quand une bonne qualité existe', () => { const v = (...h: number[]) => h.map(height => ({ height, label: `${height}p`, url: '' })); expect([pickAuto(v(240, 1080), 720), pickAuto(v(480, 1080), 720), pickAuto(v(240, 2160), 720), pickAuto(v(240, 1080), 360), pickAuto(v(240), 720)].map(x => x.height)).toEqual([1080, 480, 240, 240, 240]); });
   it('bibliothèque : terminé ou en cours', () => { const e = (id: string, o: object) => ({ t: t({ id, episodes: 2 }), s: 1, e: 1, ep: '', pos: 9, dur: 10, at: 1, ...o }); const r = split({ a: e('a', { done: true }), b: e('b', { done: true }), c: e('b', { e: 2, done: true }) }); expect(r.going.map(x => x.id)).toEqual(['a']); expect(r.done.map(x => x.id)).toEqual(['b']); });
   it('une fiche reliée garde son identifiant et pointe vers la vidéo', () => expect(markFree([free({ id: 'nami-1', kind: 'film', title: 'Nosferatu', year: 1922 })], [t({ id: 'wiki-9', kind: 'film', title: 'Nosferatu', year: 1922 })])[0]).toMatchObject({ id: 'wiki-9', free: 'app', freeId: 'nami-1' }));
   it('robot : entités HTML', () => expect(decode('L&#x27;&eacute; &amp; &#39;')).toBe("L'&eacute; & '"));

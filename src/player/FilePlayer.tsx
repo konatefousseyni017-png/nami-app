@@ -6,7 +6,7 @@ import { clock, toVtt } from '../lib/text';
 import { copyUrl } from '../lib/downloads';
 import type { Variant } from '../types';
 import type { PlayerProps } from './Watch';
-import { autoHeight, lower, pickVariant, RETRY, skipNow, SPEEDS } from './logic';
+import { autoHeight, lower, pickAuto, pickVariant, RETRY, skipNow, SPEEDS } from './logic';
 
 type Track = { label?: string; language?: string; enabled: boolean };
 type AppleVideo = HTMLVideoElement & { webkitShowPlaybackTargetPicker?: () => void; webkitSupportsPresentationMode?: (m: string) => boolean; webkitSetPresentationMode?: (m: string) => void; webkitPresentationMode?: string; audioTracks?: ArrayLike<Track> };
@@ -17,7 +17,7 @@ const net = () => (navigator as { connection?: { downlink?: number; saveData?: b
 export function FilePlayer(p: PlayerProps) {
   const list = p.source.variants!, v = useRef<AppleVideo>(null), box = useRef<HTMLDivElement>(null), cb = useRef(p), set = useStore(s => s.settings);
   cb.current = p;
-  const [q, setQ] = useState(set.quality), best = (x: number) => pickVariant(list, x || autoHeight(net())), [cur, setCur] = useState<Variant>(() => best(set.quality));
+  const [q, setQ] = useState(set.quality), best = (x: number) => x ? pickVariant(list, x) : pickAuto(list, autoHeight(net())), [cur, setCur] = useState<Variant>(() => best(set.quality));
   const [on, setOn] = useState(false), [t, setT] = useState(p.start), [d, setD] = useState(0), [ahead, setAhead] = useState(0), [buf, setBuf] = useState(true), [ui, setUi] = useState(true), [panel, setPanel] = useState<Panel>(''), [trouble, setTrouble] = useState('');
   const [full, setFull] = useState(false), [turned, setTurned] = useState(false), [locked, setLocked] = useState(false), [flash, setFlash] = useState<{ n: number; id: number }>(), [can, setCan] = useState({ pip: false, air: false, vol: false }), [subs, setSubs] = useState<{ label: string; url: string }[]>([]), [audio, setAudio] = useState<Track[]>([]), [texts, setTexts] = useState<string[]>([]);
   const at = useRef(p.start), stalls = useRef<number[]>([]), hide = useRef(0), ready = useRef(false), wants = useRef(true), tries = useRef(0), wait = useRef(0), tap = useRef({ at: 0, side: 0, timer: 0 }), panelRef = useRef(panel);
